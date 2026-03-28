@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ExtractIQ — Question Answering</title>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:          #f7f6f3;
+      --surface:     #ffffff;
+      --surface2:    #f0ede8;
+      --border:      #e2ddd8;
+      --accent:      #d4501a;
+      --accent-dark: #a83c12;
+      --accent2:     #2563eb;
+      --text:        #1a1714;
+      --muted:       #8c8078;
+      --success:     #16a34a;
+      --danger:      #dc2626;
+      --radius:      10px;
+      --highlight-bg: #fef3c7;
+      --highlight-text: #92400e;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Outfit', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    /* ── Grain overlay ── */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 999;
+      opacity: 0.4;
+    }
+
+    /* ── Layout ── */
+    .wrapper {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 56px 24px 100px;
+    }
+
+    /* ── Header ── */
+    header {
+      margin-bottom: 56px;
+      animation: fadeDown 0.6s ease both;
+    }
+
+    .header-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .brand-icon {
+      width: 48px;
+      height: 48px;
+      background: var(--accent);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      flex-shrink: 0;
+      box-shadow: 4px 4px 0 var(--accent-dark);
+    }
+
+    .brand-text h1 {
+      font-size: 2rem;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      color: var(--text);
+      line-height: 1;
+    }
+
+    .brand-text p {
+      font-size: 0.82rem;
+      color: var(--muted);
+      font-weight: 400;
+      margin-top: 4px;
+      letter-spacing: 0.01em;
+    }
+
+    .badges {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      padding-top: 4px;
+    }
+
+    .badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.65rem;
+      padding: 3px 9px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .badge-red { border-color: #fca5a5; background: #fef2f2; color: var(--accent); }
+
+    /* ── Divider ── */
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 28px 0 0;
+    }
+
+    /* ── Section label ── */
+    .section-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.68rem;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .section-label::before {
+      content: '';
+      display: inline-block;
+      width: 16px;
+      height: 2px;
+      background: var(--accent);
+      border-radius: 2px;
+    }
+
+    /* ── Input blocks ── */
+    .input-block {
+      margin-bottom: 20px;
+      animation: fadeUp 0.5s ease both;
+    }
+
+    .input-block:nth-child(2) { animation-delay: 0.08s; }
+    .input-block:nth-child(3) { animation-delay: 0.16s; }
+
+    textarea {
+      width: 100%;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text);
+      font-family: 'Outfit', sans-serif;
+      font-size: 0.95rem;
+      font-weight: 400;
+      line-height: 1.7;
+      padding: 16px 18px;
+      resize: vertical;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      outline: none;
+    }
+
+    textarea::placeholder { color: #b8b0a8; }
+
+    textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 3px 3px 0 rgba(212,80,26,0.12);
+    }
+
+    #passage-input { min-height: 180px; }
+    #question-input { min-height: unset; resize: none; }
+
+    .input-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 6px;
+    }
+
+    .char-count {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.65rem;
+      color: var(--muted);
+    }
+
+    .char-count.warn { color: var(--accent); }
+
+    /* ── Button ── */
+    .btn-submit {
+      width: 100%;
+      padding: 15px 24px;
+      border: none;
+      border-radius: var(--radius);
+      background: var(--accent);
+      color: white;
+      font-family: 'Outfit', sans-serif;
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.15s, background 0.15s;
+      box-shadow: 4px 4px 0 var(--accent-dark);
+      animation: fadeUp 0.5s 0.24s ease both;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .btn-submit:hover:not(:disabled) {
+      background: var(--accent-dark);
+      transform: translate(-1px, -1px);
+      box-shadow: 5px 5px 0 #7a2c0d;
+    }
+
+    .btn-submit:active:not(:disabled) {
+      transform: translate(2px, 2px);
+      box-shadow: 2px 2px 0 var(--accent-dark);
+    }
+
+    .btn-submit:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    /* ── Spinner ── */
+    .spinner {
+      width: 16px; height: 16px;
+      border: 2px solid rgba(255,255,255,0.35);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      flex-shrink: 0;
+    }
+
+    /* ── Error ── */
+    #error-box {
+      display: none;
+      background: #fef2f2;
+      border: 1.5px solid #fca5a5;
+      border-radius: var(--radius);
+      padding: 13px 16px;
+      color: var(--danger);
+      font-size: 0.88rem;
+      font-weight: 500;
+      margin-top: 16px;
+      animation: fadeUp 0.3s ease both;
+    }
+
+    /* ── Result ── */
+    #result-section {
+      display: none;
+      margin-top: 32px;
+      animation: fadeUp 0.5s ease both;
+    }
+
+    .result-wrap {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: 4px 4px 0 var(--border);
+    }
+
+    /* Result top bar */
+    .result-bar {
+      background: var(--text);
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .result-bar-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.7rem;
+      color: rgba(255,255,255,0.5);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .result-bar-model {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.68rem;
+      color: rgba(255,255,255,0.4);
+      letter-spacing: 0.04em;
+    }
+
+    /* Answer section */
+    .answer-section {
+      padding: 24px 24px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .answer-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .answer-text {
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: -0.02em;
+      line-height: 1.3;
+      word-break: break-word;
+    }
+
+    .answer-not-found {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--danger);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* Confidence */
+    .conf-section {
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .conf-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .conf-bar-track {
+      flex: 1;
+      height: 5px;
+      background: var(--surface2);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .conf-bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      width: 0%;
+      transition: width 0.9s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .conf-pct {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.8rem;
+      font-weight: 500;
+      min-width: 38px;
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    /* Passage highlight */
+    .passage-section {
+      padding: 20px 24px 24px;
+    }
+
+    .passage-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+
+    .passage-text {
+      font-size: 0.9rem;
+      line-height: 1.85;
+      color: #6b6560;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .passage-text mark {
+      background: var(--highlight-bg);
+      color: var(--highlight-text);
+      padding: 1px 3px;
+      border-radius: 3px;
+      font-weight: 600;
+      animation: pulse 2.5s ease infinite;
+    }
+
+    .passage-text mark.secondary {
+      background: #dbeafe;
+      color: #1e40af;
+      font-weight: 500;
+      animation: none;
+    }
+
+    .legend {
+      display: none;
+      gap: 16px;
+      margin-top: 14px;
+      flex-wrap: wrap;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.62rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .legend-dot {
+      width: 10px; height: 10px;
+      border-radius: 2px;
+    }
+
+    .dot-primary   { background: #fde68a; border: 1px solid #d97706; }
+    .dot-secondary { background: #dbeafe; border: 1px solid #3b82f6; }
+
+    /* ── Footer ── */
+    footer {
+      text-align: center;
+      margin-top: 64px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.68rem;
+      color: var(--muted);
+      letter-spacing: 0.04em;
+    }
+
+    footer strong { color: var(--accent); font-weight: 500; }
+
+    /* ── Animations ── */
+    @keyframes fadeDown {
+      from { opacity: 0; transform: translateY(-16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 2px rgba(245,158,11,0); }
+      50%       { box-shadow: 0 0 0 3px rgba(245,158,11,0.25); }
+    }
+  </style>
+</head>
+<body>
+
+<div class="wrapper">
+
+  <header>
+    <div class="header-top">
+      <div class="brand">
+        <div class="brand-icon">🔍</div>
+        <div class="brand-text">
+          <h1>ExtractIQ</h1>
+          <p>Answers extracted from your text — nothing invented</p>
+        </div>
+      </div>
+      <div class="badges">
+        <span class="badge badge-red">RoBERTa</span>
+        <span class="badge">SQuAD 2.0</span>
+        <span class="badge">Extractive QA</span>
+      </div>
+    </div>
+    <div class="divider"></div>
+  </header>
+
+  <!-- Error -->
+  <div id="error-box"></div>
+
+  <!-- Passage -->
+  <div class="input-block">
+    <div class="section-label">Passage</div>
+    <textarea id="passage-input" placeholder="Paste your passage here. The answer must come directly from this text..."></textarea>
+    <div class="input-footer">
+      <span></span>
+      <span class="char-count" id="char-count">0 / 10,000</span>
+    </div>
+  </div>
+
+  <!-- Question -->
+  <div class="input-block">
+    <div class="section-label">Question</div>
+    <textarea id="question-input" rows="2" placeholder="Ask a question about the passage above..."></textarea>
+  </div>
+
+  <!-- Button -->
+  <button class="btn-submit" id="submit-btn" onclick="askQuestion()">
+    Find Answer
+  </button>
+
+  <!-- Result -->
+  <div id="result-section">
+    <div class="result-wrap">
+
+      <div class="result-bar">
+        <span class="result-bar-label">Result</span>
+        <span class="result-bar-model">RoBERTa · SQuAD 2.0 · localhost:8000</span>
+      </div>
+
+      <div class="answer-section">
+        <div class="answer-label">Extracted Answer</div>
+        <div id="answer-display"></div>
+      </div>
+
+      <div class="conf-section">
+        <span class="conf-label">Confidence</span>
+        <div class="conf-bar-track">
+          <div class="conf-bar-fill" id="conf-bar"></div>
+        </div>
+        <span class="conf-pct" id="conf-pct">—</span>
+      </div>
+
+      <div class="passage-section">
+        <div class="passage-label">Passage — answer highlighted</div>
+        <div class="passage-text" id="passage-display"></div>
+        <div class="legend" id="legend">
+          <div class="legend-item"><span class="legend-dot dot-primary"></span>Model's answer</div>
+          <div class="legend-item"><span class="legend-dot dot-secondary"></span>Other occurrences</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <footer>
+    <strong>ExtractIQ</strong> · RoBERTa fine-tuned on SQuAD 2.0 · Extractive QA
+  </footer>
+
+</div>
+
+<script>
+  const API_URL = "http://localhost:8000/predict";
+
+  // ── Char counter ──
+  const passageInput = document.getElementById("passage-input");
+  passageInput.addEventListener("input", () => {
+    const len = passageInput.value.length;
+    const el  = document.getElementById("char-count");
+    el.textContent = `${len.toLocaleString()} / 10,000`;
+    el.classList.toggle("warn", len > 9000);
+  });
+
+  // ── Submit ──
+  async function askQuestion() {
+    const passage  = document.getElementById("passage-input").value.trim();
+    const question = document.getElementById("question-input").value.trim();
+    const btn      = document.getElementById("submit-btn");
+    const errBox   = document.getElementById("error-box");
+
+    document.getElementById("result-section").style.display = "none";
+    errBox.style.display = "none";
+
+    if (!passage)  return showError("Please enter a passage.");
+    if (!question) return showError("Please enter a question.");
+
+    btn.disabled = true;
+    btn.innerHTML = '<div class="spinner"></div> Searching...';
+
+    try {
+      const response = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ passage, question }),   // ← matches appnew.py QARequest
+      });
+
+      if (!response.ok) {
+        const err = await response.json();
+        throw new Error(err.detail || `Server error ${response.status}`);
+      }
+
+      const data = await response.json();
+      renderResult(data, passage);
+
+    } catch (err) {
+      if (err.message.toLowerCase().includes("fetch") || err.message.includes("failed")) {
+        showError("Cannot connect to the backend. Make sure uvicorn is running on port 8000.");
+      } else {
+        showError("Error: " + err.message);
+      }
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = "Find Answer";
+    }
+  }
+
+  // ── Render ──
+  function renderResult(data, passage) {
+    const answerDisplay  = document.getElementById("answer-display");
+    const confBar        = document.getElementById("conf-bar");
+    const confPct        = document.getElementById("conf-pct");
+    const passageDisplay = document.getElementById("passage-display");
+    const legend         = document.getElementById("legend");
+
+    // Answer
+    if (data.is_impossible || !data.answer) {
+      answerDisplay.innerHTML = `<div class="answer-not-found"><span>⚠</span> Answer not found in the passage.</div>`;
+    } else {
+      answerDisplay.innerHTML = `<div class="answer-text">${escapeHtml(data.answer)}</div>`;
+    }
+
+    // Confidence
+    const pct = Math.round(data.score * 100);
+    confPct.textContent   = `${pct}%`;
+    confPct.style.color   = scoreColor(data.score);
+    setTimeout(() => {
+      confBar.style.width      = `${pct}%`;
+      confBar.style.background = scoreGradient(data.score);
+    }, 60);
+
+    // Passage highlight
+    if (!data.is_impossible && data.answer && data.start !== undefined) {
+      passageDisplay.innerHTML = highlightAll(passage, data.answer, data.start, data.end);
+      const hasSecondary = passageDisplay.querySelectorAll("mark.secondary").length > 0;
+      legend.style.display = hasSecondary ? "flex" : "none";
+      setTimeout(() => {
+        const primary = passageDisplay.querySelector("mark:not(.secondary)");
+        if (primary) primary.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 300);
+    } else {
+      passageDisplay.textContent = passage;
+      legend.style.display = "none";
+    }
+
+    const section = document.getElementById("result-section");
+    section.style.display = "block";
+    section.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  // ── Highlight all occurrences ──
+  function highlightAll(passage, answerText, primaryStart, primaryEnd) {
+    if (!answerText.trim()) return escapeHtml(passage);
+    const escaped = answerText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const regex   = new RegExp(escaped, "gi");
+    const matches = [];
+    let m;
+    while ((m = regex.exec(passage)) !== null) {
+      matches.push({ start: m.index, end: m.index + m[0].length });
+    }
+    if (matches.length === 0) {
+      return escapeHtml(passage.slice(0, primaryStart))
+           + `<mark>${escapeHtml(passage.slice(primaryStart, primaryEnd))}</mark>`
+           + escapeHtml(passage.slice(primaryEnd));
+    }
+    let html = "", cursor = 0;
+    for (const { start, end } of matches) {
+      html += escapeHtml(passage.slice(cursor, start));
+      const isPrimary = start === primaryStart && end === primaryEnd;
+      html += isPrimary
+        ? `<mark>${escapeHtml(passage.slice(start, end))}</mark>`
+        : `<mark class="secondary">${escapeHtml(passage.slice(start, end))}</mark>`;
+      cursor = end;
+    }
+    html += escapeHtml(passage.slice(cursor));
+    return html;
+  }
+
+  // ── Helpers ──
+  function showError(msg) {
+    const box = document.getElementById("error-box");
+    box.textContent = "⚠ " + msg;
+    box.style.display = "block";
+  }
+
+  function escapeHtml(str) {
+    return str
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function scoreColor(s) {
+    return s >= 0.7 ? "#16a34a" : s >= 0.4 ? "#d97706" : "#dc2626";
+  }
+
+  function scoreGradient(s) {
+    return s >= 0.7
+      ? "linear-gradient(90deg, #15803d, #16a34a)"
+      : s >= 0.4
+      ? "linear-gradient(90deg, #b45309, #d97706)"
+      : "linear-gradient(90deg, #b91c1c, #dc2626)";
+  }
+
+  // Enter to submit from question box
+  document.getElementById("question-input").addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); askQuestion(); }
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+transformers
+torch
+pydantic
+pandas
+numpy
+datasets
+accelerate
+evaluate
+scikit-learn
